@@ -114,7 +114,7 @@ func readQualifiedDocument(ctx context.Context, root string, entry qualifiedFile
 	return nil
 }
 
-func verifyWorkerQualification(ctx context.Context, model workerReleaseModel, manifest workerReleaseManifest) error {
+func (r *workerReleaseResource) verifyWorkerQualification(ctx context.Context, model, state workerReleaseModel, manifest workerReleaseManifest) error {
 	path := model.QualificationFile.ValueString()
 	file, err := os.Open(path)
 	if err != nil {
@@ -147,7 +147,11 @@ func verifyWorkerQualification(ctx context.Context, model workerReleaseModel, ma
 			return errors.New("The qualified artifact inventory contains duplicate paths.")
 		}
 		seen[asset.Name] = true
-		if err := verifyQualifiedFile(ctx, root, qualifiedFile{Path: asset.Name, SHA256: asset.SHA256, Bytes: asset.Bytes}); err != nil {
+		entry := qualifiedFile{Path: asset.Name, SHA256: asset.SHA256, Bytes: asset.Bytes}
+		if r.canReuseQualifiedGuest(ctx, root, entry, model, state, manifest) {
+			continue
+		}
+		if err := verifyQualifiedFile(ctx, root, entry); err != nil {
 			return err
 		}
 		if asset.Name == qualification.Installation.Path {

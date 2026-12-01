@@ -345,7 +345,7 @@ func TestWorkerReleaseUploadsQualifiedModulesAndAssets(t *testing.T) {
 			fixture := newWorkerReleaseFixture(t)
 			state := &workerCloudflareFixture{MechNamespaceExists: scenario.hasMechNamespace}
 			resource := workerFixtureClient(t, state)
-			result, err := resource.applyRelease(context.Background(), fixture.Model)
+			result, err := resource.applyRelease(context.Background(), fixture.Model, workerReleaseModel{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -444,7 +444,7 @@ func TestWorkerReleaseRefusesExistingNamespaceRebinding(t *testing.T) {
 	fixture := newWorkerReleaseFixture(t)
 	state := &workerCloudflareFixture{RebindSandboxNamespace: true, MechNamespaceExists: true}
 	resource := workerFixtureClient(t, state)
-	if _, err := resource.applyRelease(context.Background(), fixture.Model); err == nil {
+	if _, err := resource.applyRelease(context.Background(), fixture.Model, workerReleaseModel{}); err == nil {
 		t.Fatal("a changed Sandbox namespace identity was accepted")
 	}
 	state.Mutex.Lock()
@@ -464,7 +464,7 @@ func TestWorkerReleaseRetainsAcceptedActivationAfterReadFailure(t *testing.T) {
 			fixture.Model.DurableObjectNamespaces = types.MapUnknown(types.StringType)
 			state := &workerCloudflareFixture{FailVersionRead: true, FailDeploymentRead: scenario.deploymentReadFails}
 			resource := workerFixtureClient(t, state)
-			result, err := resource.applyRelease(context.Background(), fixture.Model)
+			result, err := resource.applyRelease(context.Background(), fixture.Model, workerReleaseModel{})
 			if err == nil || result.VersionID.ValueString() != "version" {
 				t.Fatal("accepted version was lost when its follow-up read failed")
 			}
@@ -491,7 +491,7 @@ func TestWorkerReleaseRetainsAcceptedActivationAfterReadFailure(t *testing.T) {
 func TestWorkerReleaseWaitsForAcceptedVersionVisibility(t *testing.T) {
 	fixture := newWorkerReleaseFixture(t)
 	state := &workerCloudflareFixture{MechNamespaceExists: true, InvisibleVersionReads: 1}
-	result, err := workerFixtureClient(t, state).applyRelease(context.Background(), fixture.Model)
+	result, err := workerFixtureClient(t, state).applyRelease(context.Background(), fixture.Model, workerReleaseModel{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -506,7 +506,7 @@ func TestWorkerReleaseWaitsForAcceptedVersionVisibility(t *testing.T) {
 func TestWorkerReleaseWaitsForPostActivationVersionVisibility(t *testing.T) {
 	fixture := newWorkerReleaseFixture(t)
 	state := &workerCloudflareFixture{MechNamespaceExists: true, PostActivationInvisibleReads: 1}
-	result, err := workerFixtureClient(t, state).applyRelease(context.Background(), fixture.Model)
+	result, err := workerFixtureClient(t, state).applyRelease(context.Background(), fixture.Model, workerReleaseModel{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -523,7 +523,7 @@ func TestWorkerReleaseRetainsInvisibleAcceptedVersionAtDeadline(t *testing.T) {
 	state := &workerCloudflareFixture{MechNamespaceExists: true, InvisibleVersionReads: 100}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	result, err := workerFixtureClient(t, state).applyRelease(ctx, fixture.Model)
+	result, err := workerFixtureClient(t, state).applyRelease(ctx, fixture.Model, workerReleaseModel{})
 	if err == nil || result.VersionID.ValueString() != "version" {
 		t.Fatal("the accepted version identity was not retained after visibility timed out")
 	}
@@ -566,7 +566,7 @@ func TestWorkerReleaseRefreshRetainsInvisibleVersion(t *testing.T) {
 func TestWorkerReleaseDoesNotRetryUnrelatedVersionNotFound(t *testing.T) {
 	fixture := newWorkerReleaseFixture(t)
 	state := &workerCloudflareFixture{MechNamespaceExists: true, InvisibleVersionReads: 100, InvisibleVersionCode: 10070}
-	result, err := workerFixtureClient(t, state).applyRelease(context.Background(), fixture.Model)
+	result, err := workerFixtureClient(t, state).applyRelease(context.Background(), fixture.Model, workerReleaseModel{})
 	if err == nil || result.VersionID.ValueString() != "version" || state.VersionReads != 1 || state.VersionUploads != 1 {
 		t.Fatal("an unrelated not-found error was retried or the accepted identity was lost")
 	}
@@ -576,7 +576,7 @@ func TestWorkerReleaseReconcilesUncertainActivationWithoutRepeatingUpload(t *tes
 	fixture := newWorkerReleaseFixture(t)
 	state := &workerCloudflareFixture{LoseVersionResponse: true, StaleActivationReads: 2}
 	resource := workerFixtureClient(t, state)
-	result, err := resource.applyRelease(context.Background(), fixture.Model)
+	result, err := resource.applyRelease(context.Background(), fixture.Model, workerReleaseModel{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -606,7 +606,7 @@ func TestWorkerReleaseRejectsChangedQualifiedBytesBeforeRequests(t *testing.T) {
 			writeReleaseFixtureFile(t, fixture.Root, path, content)
 			state := &workerCloudflareFixture{}
 			resource := workerFixtureClient(t, state)
-			if _, err := resource.applyRelease(context.Background(), fixture.Model); err == nil {
+			if _, err := resource.applyRelease(context.Background(), fixture.Model, workerReleaseModel{}); err == nil {
 				t.Fatal("changed qualified bytes were accepted")
 			}
 			state.Mutex.Lock()
@@ -622,7 +622,7 @@ func TestWorkerReleaseRetainsDeploymentWhenAssetUploadIsUnconfirmed(t *testing.T
 	fixture := newWorkerReleaseFixture(t)
 	state := &workerCloudflareFixture{MissingCompletion: true}
 	resource := workerFixtureClient(t, state)
-	if _, err := resource.applyRelease(context.Background(), fixture.Model); err == nil {
+	if _, err := resource.applyRelease(context.Background(), fixture.Model, workerReleaseModel{}); err == nil {
 		t.Fatal("an unconfirmed asset set was accepted")
 	}
 	state.Mutex.Lock()
@@ -661,7 +661,7 @@ func TestWorkerReleaseRejectsEvidenceForDifferentInputs(t *testing.T) {
 	fixture.Model.QualificationSHA256 = types.StringValue(updated.SHA256)
 	state := &workerCloudflareFixture{}
 	instance := workerFixtureClient(t, state)
-	if _, err := instance.applyRelease(context.Background(), fixture.Model); err == nil {
+	if _, err := instance.applyRelease(context.Background(), fixture.Model, workerReleaseModel{}); err == nil {
 		t.Fatal("check evidence for different inputs qualified a candidate")
 	}
 	state.Mutex.Lock()
@@ -685,7 +685,7 @@ func TestWorkerReleaseSupportsHyperdriveBinding(t *testing.T) {
 	}
 	fixture.Model.Bindings = bindings
 	state := &workerCloudflareFixture{MechNamespaceExists: true}
-	result, err := workerFixtureClient(t, state).applyRelease(context.Background(), fixture.Model)
+	result, err := workerFixtureClient(t, state).applyRelease(context.Background(), fixture.Model, workerReleaseModel{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -709,7 +709,7 @@ func TestWorkerReleasePreservesExistingNamespacesAndFormats(t *testing.T) {
 	fixture := newWorkerReleaseFixture(t)
 	state := &workerCloudflareFixture{UnexpectedClass: true}
 	resource := workerFixtureClient(t, state)
-	if _, err := resource.applyRelease(context.Background(), fixture.Model); err == nil {
+	if _, err := resource.applyRelease(context.Background(), fixture.Model, workerReleaseModel{}); err == nil {
 		t.Fatal("a release omitted an existing Durable Object namespace")
 	}
 	state.Mutex.Lock()
@@ -725,5 +725,43 @@ func TestWorkerReleasePreservesExistingNamespacesAndFormats(t *testing.T) {
 	desired.Migrations = map[string][]string{}
 	if err := preserveWorkerFormats(previous, desired); err == nil {
 		t.Fatal("a release removed an applied migration")
+	}
+}
+
+func TestWorkerReleaseReusesOnlyQualifiedRetainedGuest(t *testing.T) {
+	image := newImageFixture(t, true, readyImage)
+	fixture := newWorkerReleaseFixture(t)
+	resource := &workerReleaseResource{client: image.Resource.client}
+	ctx := context.Background()
+
+	plan := fixture.Model
+	plan.AccountID = image.Model.AccountID
+	bindings, diagnostics := types.SetValueFrom(ctx, workerBindingObjectType(), []workerBindingModel{{
+		Name: types.StringValue("MECHANE_CONTAINER_IMAGE"), Type: types.StringValue("plain_text"), Text: image.Model.Image,
+	}})
+	if diagnostics.HasError() {
+		t.Fatal(diagnostics)
+	}
+	plan.Bindings = bindings
+
+	manifest := fixture.Manifest
+	archive := qualifiedFile{Path: "mechane-guest-v" + manifest.Version + ".oci.tar", SHA256: image.Model.SourceSHA256.ValueString(), Bytes: 1}
+	manifest.Guest.URL = "https://github.com/" + manifest.Repository + "/releases/download/v" + manifest.Version + "/" + archive.Path
+	manifest.Guest.SHA256, manifest.Guest.Bytes, manifest.Guest.Digest = archive.SHA256, archive.Bytes, image.Model.Digest.ValueString()
+
+	prior := manifest
+	prior.Version = "0.27.99"
+	retained := writeReleaseFixtureJSON(t, fixture.Root, "retained-guest-installation.json", prior)
+	state := plan
+	state.ReleaseManifestSHA256 = types.StringValue(retained.SHA256)
+
+	if !resource.canReuseQualifiedGuest(ctx, fixture.Root, archive, plan, state, manifest) {
+		t.Fatal("the retained guest could not replace the missing archive")
+	}
+	changed := manifest
+	changed.Guest.SHA256 = strings.Repeat("0", 64)
+	archive.SHA256 = changed.Guest.SHA256
+	if resource.canReuseQualifiedGuest(ctx, fixture.Root, archive, plan, state, changed) {
+		t.Fatal("a different archive checksum was accepted with the same image digest")
 	}
 }

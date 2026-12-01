@@ -2,7 +2,9 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -137,18 +139,26 @@ func (r *containerImageResource) Read(ctx context.Context, request resource.Read
 }
 
 func (r *containerImageResource) Update(ctx context.Context, request resource.UpdateRequest, response *resource.UpdateResponse) {
-	var plan imageModel
+	var plan, prior imageModel
 	response.Diagnostics.Append(request.Plan.Get(ctx, &plan)...)
+	response.Diagnostics.Append(request.State.Get(ctx, &prior)...)
 	if response.Diagnostics.HasError() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(plan.OperationTimeoutSeconds.ValueInt64())*time.Second)
 	defer cancel()
-	if err := r.installImage(ctx, plan); err != nil {
+	_, archiveErr := os.Lstat(plan.SourceFile.ValueString())
+	var err error
+	if errors.Is(archiveErr, os.ErrNotExist) && sameInstalledImage(prior, plan) {
+		err = r.verifyPreparedImage(ctx, plan)
+	} else {
+		err = r.installImage(ctx, plan)
+	}
+	if err != nil {
 		response.Diagnostics.AddError("Install container image", err.Error())
 		return
 	}
-	plan.Image = types.StringValue("registry.cloudflare.com/" + plan.ID.ValueString())
+	plan.Image = types.StringValue(imageReference(plan))
 	response.Diagnostics.Append(response.State.Set(ctx, &plan)...)
 }
 

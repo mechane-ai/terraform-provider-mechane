@@ -46,6 +46,24 @@ func (r *containerImageResource) readImage(ctx context.Context, state imageModel
 	return readRegistryImage(state, options)
 }
 
+func sameInstalledImage(prior, plan imageModel) bool {
+	return prior.AccountID.Equal(plan.AccountID) && prior.Repository.Equal(plan.Repository) &&
+		prior.Digest.Equal(plan.Digest) && prior.SourceSHA256.Equal(plan.SourceSHA256) &&
+		workerSHA256Pattern.MatchString(plan.SourceSHA256.ValueString()) &&
+		prior.Image.ValueString() == imageReference(plan)
+}
+
+func (r *containerImageResource) verifyPreparedImage(ctx context.Context, config imageModel) error {
+	found, err := r.readImage(ctx, config)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return errors.New("The existing registry image is missing. Restore the qualified archive to install it.")
+	}
+	return r.prepareImage(ctx, config)
+}
+
 func readRegistryImage(config imageModel, options []remote.Option) (bool, error) {
 	reference, err := name.NewDigest(imageReference(config), name.StrictValidation)
 	if err != nil {

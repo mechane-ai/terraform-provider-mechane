@@ -53,6 +53,12 @@ type workerReleaseManifest struct {
 		Exports map[string]workerExport `json:"exports"`
 	} `json:"worker"`
 	Formats workerFormats `json:"formats"`
+	Guest   struct {
+		URL    string `json:"url"`
+		SHA256 string `json:"sha256"`
+		Bytes  int64  `json:"bytes"`
+		Digest string `json:"digest"`
+	} `json:"guest"`
 }
 
 type workerTriggers struct {

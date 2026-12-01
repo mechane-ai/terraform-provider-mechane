@@ -320,3 +320,20 @@ func TestImageRefreshDoesNotStartPreparation(t *testing.T) {
 		t.Fatal("refresh changed preparation or lost the existing registry image", response.Diagnostics)
 	}
 }
+
+func TestImageUpdateReusesMissingArchiveOnlyWithRetainedImage(t *testing.T) {
+	for _, existing := range []bool{true, false} {
+		fixture := newImageFixture(t, existing, readyImage)
+		if err := os.Remove(fixture.Model.SourceFile.ValueString()); err != nil {
+			t.Fatal(err)
+		}
+		_, diagnostics := writeImageFixture(t, fixture, context.Background(), true)
+		if diagnostics.HasError() == existing || (fixture.Preparations.Load() > 0) != existing {
+			t.Fatal("archive-free update must prepare the exact retained registry image", diagnostics)
+		}
+		_, diagnostics = writeImageFixture(t, fixture, context.Background(), false)
+		if !diagnostics.HasError() {
+			t.Fatal("the registry image bypassed archive verification on create")
+		}
+	}
+}

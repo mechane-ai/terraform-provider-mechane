@@ -339,7 +339,7 @@ func (r *workerReleaseResource) confirmWorkerActivation(ctx context.Context, mod
 	}
 }
 
-func (r *workerReleaseResource) applyRelease(ctx context.Context, plan workerReleaseModel) (workerReleaseModel, error) {
+func (r *workerReleaseResource) applyRelease(ctx context.Context, plan, state workerReleaseModel) (workerReleaseModel, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(plan.OperationTimeoutSeconds.ValueInt64())*time.Second)
 	defer cancel()
 	manifest, err := readWorkerManifest(plan)
@@ -349,7 +349,7 @@ func (r *workerReleaseResource) applyRelease(ctx context.Context, plan workerRel
 	if err = plan.acceptManifest(ctx, manifest); err != nil {
 		return workerReleaseModel{}, err
 	}
-	if err := verifyWorkerQualification(ctx, plan, manifest); err != nil {
+	if err := r.verifyWorkerQualification(ctx, plan, state, manifest); err != nil {
 		return workerReleaseModel{}, err
 	}
 	artifacts, err := readWorkerArtifacts(ctx, plan, manifest)

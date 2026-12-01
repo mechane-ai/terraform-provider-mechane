@@ -36,7 +36,7 @@ func (r *workerReleaseResource) ModifyPlan(ctx context.Context, request resource
 		return
 	}
 	if !plan.QualificationFile.IsUnknown() && !plan.QualificationFile.IsNull() && !plan.QualificationSHA256.IsUnknown() && !plan.QualificationSHA256.IsNull() {
-		if err := verifyWorkerQualification(ctx, plan, manifest); err != nil {
+		if err := r.verifyWorkerQualification(ctx, plan, state, manifest); err != nil {
 			response.Diagnostics.AddError("Verify release qualification", err.Error())
 			return
 		}

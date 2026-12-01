@@ -160,7 +160,7 @@ func (r *workerReleaseResource) Create(ctx context.Context, request resource.Cre
 	if response.Diagnostics.HasError() {
 		return
 	}
-	result, err := r.applyRelease(ctx, plan)
+	result, err := r.applyRelease(ctx, plan, workerReleaseModel{})
 	if result.VersionID.ValueString() != "" {
 		response.Diagnostics.Append(response.State.Set(ctx, &result)...)
 	}
@@ -170,12 +170,13 @@ func (r *workerReleaseResource) Create(ctx context.Context, request resource.Cre
 }
 
 func (r *workerReleaseResource) Update(ctx context.Context, request resource.UpdateRequest, response *resource.UpdateResponse) {
-	var plan workerReleaseModel
+	var plan, state workerReleaseModel
 	response.Diagnostics.Append(request.Plan.Get(ctx, &plan)...)
+	response.Diagnostics.Append(request.State.Get(ctx, &state)...)
 	if response.Diagnostics.HasError() {
 		return
 	}
-	result, err := r.applyRelease(ctx, plan)
+	result, err := r.applyRelease(ctx, plan, state)
 	if result.VersionID.ValueString() != "" {
 		response.Diagnostics.Append(response.State.Set(ctx, &result)...)
 	}
