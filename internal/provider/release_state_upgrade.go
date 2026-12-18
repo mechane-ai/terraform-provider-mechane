@@ -22,11 +22,13 @@ func (r *containerImageResource) UpgradeState(ctx context.Context) map[int64]res
 	}}}
 }
 
-func previousWorkerBindingsType(currentSet tftypes.Set) tftypes.Set {
+func previousWorkerBindingsType(currentSet tftypes.Set, missing ...string) tftypes.Set {
 	currentElem := currentSet.ElementType.(tftypes.Object)
 	previousElem := currentElem
 	previousElem.AttributeTypes = maps.Clone(currentElem.AttributeTypes)
-	delete(previousElem.AttributeTypes, "id")
+	for _, name := range missing {
+		delete(previousElem.AttributeTypes, name)
+	}
 	return tftypes.Set{ElementType: previousElem}
 }
 
@@ -45,7 +47,11 @@ func upgradeWorkerBindingSet(value tftypes.Value, targetSet tftypes.Set) (tftype
 		if err := item.As(&fields); err != nil {
 			return tftypes.Value{}, err
 		}
-		fields["id"] = tftypes.NewValue(tftypes.String, nil)
+		for name, fieldType := range targetElem.AttributeTypes {
+			if _, present := fields[name]; !present {
+				fields[name] = tftypes.NewValue(fieldType, nil)
+			}
+		}
 		upgraded = append(upgraded, tftypes.NewValue(targetElem, fields))
 	}
 	return tftypes.NewValue(targetSet, upgraded), nil
@@ -55,21 +61,28 @@ func (r *workerReleaseResource) UpgradeState(ctx context.Context) map[int64]reso
 	var current resource.SchemaResponse
 	r.Schema(ctx, resource.SchemaRequest{}, &current)
 	currentType := current.Schema.Type().TerraformType(ctx).(tftypes.Object)
-	v1Type := currentType
+	bindingFields := []string{"bindings", "durable_object_bindings"}
+	v2Type, v1Type := currentType, currentType
+	v2Type.AttributeTypes = maps.Clone(currentType.AttributeTypes)
 	v1Type.AttributeTypes = maps.Clone(currentType.AttributeTypes)
-	v1Type.AttributeTypes["bindings"] = previousWorkerBindingsType(currentType.AttributeTypes["bindings"].(tftypes.Set))
-	v1Type.AttributeTypes["durable_object_bindings"] = previousWorkerBindingsType(currentType.AttributeTypes["durable_object_bindings"].(tftypes.Set))
+	for _, name := range bindingFields {
+		set := currentType.AttributeTypes[name].(tftypes.Set)
+		v2Type.AttributeTypes[name] = previousWorkerBindingsType(set, "namespace")
+		v1Type.AttributeTypes[name] = previousWorkerBindingsType(set, "namespace", "id")
+	}
 	v0Type := v1Type
 	v0Type.AttributeTypes = maps.Clone(v1Type.AttributeTypes)
 	delete(v0Type.AttributeTypes, "qualification_file")
 	delete(v0Type.AttributeTypes, "qualification_sha256")
-	bindingFields := []string{"bindings", "durable_object_bindings"}
 	return map[int64]resource.StateUpgrader{
 		0: {StateUpgrader: func(ctx context.Context, request resource.UpgradeStateRequest, response *resource.UpgradeStateResponse) {
 			upgradeReleaseState(request, response, v0Type, currentType, nil, []string{"qualification_file", "qualification_sha256"}, bindingFields)
 		}},
 		1: {StateUpgrader: func(ctx context.Context, request resource.UpgradeStateRequest, response *resource.UpgradeStateResponse) {
 			upgradeReleaseState(request, response, v1Type, currentType, nil, nil, bindingFields)
+		}},
+		2: {StateUpgrader: func(ctx context.Context, request resource.UpgradeStateRequest, response *resource.UpgradeStateResponse) {
+			upgradeReleaseState(request, response, v2Type, currentType, nil, nil, bindingFields)
 		}},
 	}
 }

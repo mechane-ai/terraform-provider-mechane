@@ -57,7 +57,7 @@ func (r *workerReleaseResource) Metadata(_ context.Context, request resource.Met
 func (r *workerReleaseResource) Schema(_ context.Context, _ resource.SchemaRequest, response *resource.SchemaResponse) {
 	immutable := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	response.Schema = schema.Schema{
-		Version:     2,
+		Version:     3,
 		Description: "An immutable Worker bundle, its reference-only bindings, and exclusive activation. The separate Worker resource owns identity and deletion; removing this release retains versions, Durable Objects, and their data.",
 		Attributes: map[string]schema.Attribute{
 			"account_id":              schema.StringAttribute{Required: true, PlanModifiers: immutable},
@@ -96,6 +96,7 @@ func workerBindingAttributes() map[string]schema.Attribute {
 		"name":         schema.StringAttribute{Required: true},
 		"type":         schema.StringAttribute{Required: true},
 		"id":           schema.StringAttribute{Optional: true},
+		"namespace":    schema.StringAttribute{Optional: true, Description: "Cloudflare Artifacts namespace."},
 		"text":         schema.StringAttribute{Optional: true},
 		"class_name":   schema.StringAttribute{Optional: true},
 		"bucket_name":  schema.StringAttribute{Optional: true},
@@ -130,7 +131,7 @@ func (r *workerReleaseResource) ValidateConfig(ctx context.Context, request reso
 		response.Diagnostics.AddAttributeError(path.Root("qualification_sha256"), "Invalid qualification digest", "Use the complete lowercase hexadecimal qualification receipt digest.")
 	}
 	if !config.TrafficPercentage.IsNull() && !config.TrafficPercentage.IsUnknown() && config.TrafficPercentage.ValueFloat64() != 100 {
-		response.Diagnostics.AddAttributeError(path.Root("traffic_percentage"), "Exclusive deployment required", "A Mechane release must receive 100 percent of traffic.")
+		response.Diagnostics.AddAttributeError(path.Root("traffic_percentage"), "Exclusive deployment required", "A mechane release must receive 100 percent of traffic.")
 	}
 	if !config.OperationTimeoutSeconds.IsNull() && !config.OperationTimeoutSeconds.IsUnknown() && (config.OperationTimeoutSeconds.ValueInt64() < 30 || config.OperationTimeoutSeconds.ValueInt64() > 1800) {
 		response.Diagnostics.AddAttributeError(path.Root("operation_timeout_seconds"), "Invalid operation deadline", "Set the deadline between 30 and 1800 seconds.")
@@ -146,7 +147,7 @@ func (r *workerReleaseResource) ValidateConfig(ctx context.Context, request reso
 				continue
 			}
 			switch binding.Type.ValueString() {
-			case "plain_text", "r2_bucket", "secrets_store_secret", "hyperdrive":
+			case "plain_text", "r2_bucket", "secrets_store_secret", "hyperdrive", "worker_loader", "artifacts":
 			default:
 				response.Diagnostics.AddAttributeError(path.Root("bindings"), "Unsupported Worker binding", "Use supported resource bindings or Secrets Store references. Credential values and secret_text bindings are not accepted.")
 			}

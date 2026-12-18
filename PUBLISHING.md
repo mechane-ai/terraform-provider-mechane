@@ -12,5 +12,5 @@ The OpenTofu registry requires a one-time provider and signing-key registration 
 The signing-key submitter must have publicly visible membership in the publishing organization. The registry indexes
 subsequent releases automatically after registration is accepted.
 
-Consumers install the provider through `tofu init`. Individual Mechane agents and conversations remain application data
-managed through the Mechane API, SDK or CLI.
+Consumers install the provider through `tofu init`. Individual mechane agents and conversations remain application data
+managed through the mechane API, SDK or CLI.

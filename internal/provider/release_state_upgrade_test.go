@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -11,19 +12,23 @@ import (
 )
 
 func TestReleaseStateUpgradeRetainsRemoteIdentities(t *testing.T) {
-	for _, kind := range []string{"worker", "image"} {
-		t.Run(kind, func(t *testing.T) {
+	for _, test := range []struct {
+		kind    string
+		version int64
+	}{{"worker", 0}, {"worker", 1}, {"worker", 2}, {"image", 0}} {
+		kind := test.kind
+		t.Run(fmt.Sprintf("%s-v%d", kind, test.version), func(t *testing.T) {
 			ctx := context.Background()
 			var current resource.SchemaResponse
 			var upgrader resource.StateUpgrader
 			if kind == "worker" {
 				instance := &workerReleaseResource{}
 				instance.Schema(ctx, resource.SchemaRequest{}, &current)
-				upgrader = instance.UpgradeState(ctx)[0]
+				upgrader = instance.UpgradeState(ctx)[test.version]
 			} else {
 				instance := &containerImageResource{}
 				instance.Schema(ctx, resource.SchemaRequest{}, &current)
-				upgrader = instance.UpgradeState(ctx)[0]
+				upgrader = instance.UpgradeState(ctx)[test.version]
 			}
 			currentType := current.Schema.Type().TerraformType(ctx).(tftypes.Object)
 			previous := map[string]any{
@@ -44,6 +49,13 @@ func TestReleaseStateUpgradeRetainsRemoteIdentities(t *testing.T) {
 				previous["durable_object_namespaces"] = map[string]string{"SandboxObject": "retained-namespace"}
 				previous["version_id"] = "retained-version"
 				previous["deployment_id"] = "retained-deployment"
+				if test.version >= 1 {
+					previous["qualification_file"] = "qualification.json"
+					previous["qualification_sha256"] = "retained-digest"
+				}
+				if test.version == 2 {
+					previous["bindings"] = []map[string]string{{"name": "HYPERDRIVE", "type": "hyperdrive", "id": "retained-config"}}
+				}
 			} else {
 				previous["source_url"] = "https://example.com/previous.oci.tar"
 				previous["image"] = "registry.cloudflare.com/retained-image"
@@ -72,20 +84,6 @@ func TestReleaseStateUpgradeRetainsRemoteIdentities(t *testing.T) {
 				if name == "source_url" {
 					continue
 				}
-				if kind == "worker" && name == "durable_object_bindings" {
-					expected, err := json.Marshal([]map[string]any{{"name": "SANDBOXES", "type": "durable_object_namespace", "id": nil, "class_name": "SandboxObject", "text": nil, "bucket_name": nil, "jurisdiction": nil, "store_id": nil, "secret_name": nil}})
-					if err != nil {
-						t.Fatal(err)
-					}
-					expectedValue, err := tftypes.ValueFromJSON(expected, currentType.AttributeTypes[name])
-					if err != nil {
-						t.Fatal(err)
-					}
-					if !values[name].Equal(expectedValue) {
-						t.Fatalf("upgrade changed %s", name)
-					}
-					continue
-				}
 				expected, err := json.Marshal(value)
 				if err != nil {
 					t.Fatal(err)
@@ -98,7 +96,7 @@ func TestReleaseStateUpgradeRetainsRemoteIdentities(t *testing.T) {
 					t.Fatalf("upgrade changed %s", name)
 				}
 			}
-			if kind == "worker" && !values["qualification_sha256"].IsNull() {
+			if kind == "worker" && test.version == 0 && !values["qualification_sha256"].IsNull() {
 				t.Fatal("upgrade invented qualification")
 			}
 			if kind == "image" && !values["source_file"].IsNull() {

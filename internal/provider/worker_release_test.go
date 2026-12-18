@@ -671,13 +671,22 @@ func TestWorkerReleaseRejectsEvidenceForDifferentInputs(t *testing.T) {
 	}
 }
 
-func TestWorkerReleaseSupportsHyperdriveBinding(t *testing.T) {
+func TestWorkerReleaseRetainsInstallationBindings(t *testing.T) {
 	fixture := newWorkerReleaseFixture(t)
 	bindings, diagnostics := types.SetValueFrom(context.Background(), workerBindingObjectType(), []workerBindingModel{
 		{
 			Name: types.StringValue("HYPERDRIVE"),
 			Type: types.StringValue("hyperdrive"),
 			ID:   types.StringValue("hyperdrive-config-id"),
+		},
+		{
+			Name: types.StringValue("MECHANE_PROGRAM_LOADER"),
+			Type: types.StringValue("worker_loader"),
+		},
+		{
+			Name:      types.StringValue("MECHANE_PROGRAMS"),
+			Type:      types.StringValue("artifacts"),
+			Namespace: types.StringValue("installation-programs"),
 		},
 	})
 	if diagnostics.HasError() {
@@ -690,18 +699,15 @@ func TestWorkerReleaseSupportsHyperdriveBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	if result.TrafficPercentage.ValueFloat64() != 100 {
-		t.Fatal("release with Hyperdrive binding was not activated")
+		t.Fatal("release with installation bindings was not activated")
 	}
 	state.Mutex.Lock()
 	defer state.Mutex.Unlock()
-	foundHyperdrive := false
-	for _, binding := range state.Version.Bindings {
-		if binding.Name == "HYPERDRIVE" && binding.Type == "hyperdrive" && binding.ID != nil && *binding.ID == "hyperdrive-config-id" {
-			foundHyperdrive = true
-		}
+	if err := result.readWorkerVersion(context.Background(), *state.Version); err != nil {
+		t.Fatal(err)
 	}
-	if !foundHyperdrive {
-		t.Fatal("uploaded Worker version did not include the HYPERDRIVE binding")
+	if !result.Bindings.Equal(bindings) {
+		t.Fatal("Worker version changed the installation's bindings")
 	}
 }
 

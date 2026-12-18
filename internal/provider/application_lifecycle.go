@@ -143,7 +143,7 @@ func (r *containerApplicationResource) updateApplication(ctx context.Context, pl
 	}
 	_, err := r.client.Containers.Applications.Rollouts.New(ctx, current.id, containers.ApplicationRolloutNewParams{
 		AccountID:      cloudflare.F(plan.AccountID.ValueString()),
-		Description:    cloudflare.F("Mechane installation update"),
+		Description:    cloudflare.F("mechane installation update"),
 		Strategy:       cloudflare.F(containers.ApplicationRolloutNewParamsStrategyRolling),
 		Kind:           cloudflare.F(containers.ApplicationRolloutNewParamsKindFullAuto),
 		StepPercentage: cloudflare.F(containers.ApplicationRolloutNewParamsStepPercentage100),

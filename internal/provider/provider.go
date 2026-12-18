@@ -39,7 +39,7 @@ func (p *mechaneProvider) Metadata(_ context.Context, _ provider.MetadataRequest
 
 func (p *mechaneProvider) Schema(_ context.Context, _ provider.SchemaRequest, response *provider.SchemaResponse) {
 	response.Schema = schema.Schema{
-		Description: "Worker releases and Cloudflare Containers lifecycle for Mechane installations.",
+		Description: "Worker releases and Cloudflare Containers lifecycle for mechane installations.",
 		Attributes: map[string]schema.Attribute{
 			"cloudflare_api_token": schema.StringAttribute{
 				Optional: true, Sensitive: true,

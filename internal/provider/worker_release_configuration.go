@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -19,6 +20,7 @@ type workerBindingModel struct {
 	Name         types.String `tfsdk:"name"`
 	Type         types.String `tfsdk:"type"`
 	ID           types.String `tfsdk:"id"`
+	Namespace    types.String `tfsdk:"namespace"`
 	Text         types.String `tfsdk:"text"`
 	ClassName    types.String `tfsdk:"class_name"`
 	BucketName   types.String `tfsdk:"bucket_name"`
@@ -37,6 +39,7 @@ type workerBinding struct {
 	Name         string  `json:"name"`
 	Type         string  `json:"type"`
 	ID           *string `json:"id,omitempty"`
+	Namespace    *string `json:"namespace,omitempty"`
 	Text         *string `json:"text,omitempty"`
 	ClassName    *string `json:"class_name,omitempty"`
 	BucketName   *string `json:"bucket_name,omitempty"`
@@ -106,7 +109,7 @@ func workerConfiguration(ctx context.Context, model workerReleaseModel, manifest
 	for _, binding := range bindings {
 		value := workerBinding{
 			Name: binding.Name.ValueString(), Type: binding.Type.ValueString(), ID: binding.ID.ValueStringPointer(),
-			Text: binding.Text.ValueStringPointer(), ClassName: binding.ClassName.ValueStringPointer(),
+			Namespace: binding.Namespace.ValueStringPointer(), Text: binding.Text.ValueStringPointer(), ClassName: binding.ClassName.ValueStringPointer(),
 			BucketName: binding.BucketName.ValueStringPointer(), Jurisdiction: binding.Jurisdiction.ValueStringPointer(),
 			StoreID: binding.StoreID.ValueStringPointer(), SecretName: binding.SecretName.ValueStringPointer(),
 		}
@@ -165,24 +168,35 @@ func workerConfiguration(ctx context.Context, model workerReleaseModel, manifest
 	return config, nil
 }
 
+var artifactsNamespacePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{1,62}$`)
+
 func validateWorkerBinding(binding workerBinding) error {
+	allowed := workerBinding{Name: binding.Name, Type: binding.Type}
 	valid := false
 	switch binding.Type {
-	case "assets":
-		valid = binding.ID == nil && binding.Text == nil && binding.ClassName == nil && binding.BucketName == nil && binding.Jurisdiction == nil && binding.StoreID == nil && binding.SecretName == nil
+	case "assets", "worker_loader":
+		valid = true
+	case "artifacts":
+		allowed.Namespace = binding.Namespace
+		valid = binding.Namespace != nil && artifactsNamespacePattern.MatchString(*binding.Namespace)
 	case "plain_text":
-		valid = binding.Text != nil && binding.ID == nil && binding.ClassName == nil && binding.BucketName == nil && binding.Jurisdiction == nil && binding.StoreID == nil && binding.SecretName == nil
+		allowed.Text = binding.Text
+		valid = binding.Text != nil
 	case "durable_object_namespace":
-		valid = binding.ClassName != nil && *binding.ClassName != "" && binding.ID == nil && binding.Text == nil && binding.BucketName == nil && binding.Jurisdiction == nil && binding.StoreID == nil && binding.SecretName == nil
+		allowed.ClassName = binding.ClassName
+		valid = binding.ClassName != nil && *binding.ClassName != ""
 	case "r2_bucket":
-		valid = binding.BucketName != nil && *binding.BucketName != "" && binding.ID == nil && binding.Text == nil && binding.ClassName == nil && binding.StoreID == nil && binding.SecretName == nil
+		allowed.BucketName, allowed.Jurisdiction = binding.BucketName, binding.Jurisdiction
+		valid = binding.BucketName != nil && *binding.BucketName != ""
 	case "secrets_store_secret":
-		valid = binding.StoreID != nil && *binding.StoreID != "" && binding.SecretName != nil && *binding.SecretName != "" && binding.ID == nil && binding.Text == nil && binding.ClassName == nil && binding.BucketName == nil && binding.Jurisdiction == nil
+		allowed.StoreID, allowed.SecretName = binding.StoreID, binding.SecretName
+		valid = binding.StoreID != nil && *binding.StoreID != "" && binding.SecretName != nil && *binding.SecretName != ""
 	case "hyperdrive":
-		valid = binding.ID != nil && *binding.ID != "" && binding.Text == nil && binding.ClassName == nil && binding.BucketName == nil && binding.Jurisdiction == nil && binding.StoreID == nil && binding.SecretName == nil
+		allowed.ID = binding.ID
+		valid = binding.ID != nil && *binding.ID != ""
 	}
-	if !valid {
-		return errors.New("Use plain_text, durable_object_namespace, r2_bucket, secrets_store_secret, or hyperdrive bindings with only their corresponding fields. Credential values and secret_text bindings are not accepted.")
+	if !valid || binding != allowed {
+		return errors.New("Use supported Worker bindings with only their corresponding fields. Credential values and secret_text bindings are not accepted.")
 	}
 	return nil
 }
@@ -233,7 +247,7 @@ func workerDigest(content []byte) string {
 
 func workerBindingObjectType() types.ObjectType {
 	attributes := map[string]attr.Type{}
-	for _, name := range []string{"name", "type", "id", "text", "class_name", "bucket_name", "jurisdiction", "store_id", "secret_name"} {
+	for name := range workerBindingAttributes() {
 		attributes[name] = types.StringType
 	}
 	return types.ObjectType{AttrTypes: attributes}
@@ -276,7 +290,7 @@ func (model *workerReleaseModel) readWorkerVersion(ctx context.Context, version 
 		}
 		value := workerBindingModel{
 			Name: types.StringValue(binding.Name), Type: types.StringValue(binding.Type), ID: types.StringPointerValue(binding.ID),
-			Text: text, ClassName: types.StringPointerValue(binding.ClassName), BucketName: types.StringPointerValue(binding.BucketName),
+			Namespace: types.StringPointerValue(binding.Namespace), Text: text, ClassName: types.StringPointerValue(binding.ClassName), BucketName: types.StringPointerValue(binding.BucketName),
 			Jurisdiction: types.StringPointerValue(binding.Jurisdiction), StoreID: types.StringPointerValue(binding.StoreID),
 			SecretName: types.StringPointerValue(binding.SecretName),
 		}
